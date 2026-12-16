@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 2,
+  "pluginApi": 1,
+  "id": "abner.traffic-monitor",
+  "name": "流量监控",
+  "version": "1.0.1",
+  "description": "监控本机代理（FlClash）与直连流量占比、时间趋势、Top 进程与域名",
+  "author": "Abner",
+  "engines": {
+    "gateway": ">=2.0.0"
+  },
+  "profile": "sandboxed-ui",
+  "capabilities": [
+    "storage:plugin",
+    "ui:notify"
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "dashboard",
+        "title": "流量监控",
+        "icon": "activity",
+        "placement": "sidebar.nav",
+        "openMode": "page",
+        "displayMode": "icon-label",
+        "entry": "./panel/index.html"
+      }
+    ]
+  }
+}

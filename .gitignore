@@ -1,0 +1,9 @@
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+*.tmp
+kv.json
+snapshot.json
+.DS_Store
+__pycache__/

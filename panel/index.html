@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>流量监控</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --proxy: #3b82f6;
+      --direct: #10b981;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --warn-border: #fde68a;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+      --hover: #f1f5f9;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --proxy: #60a5fa;
+      --direct: #34d399;
+      --warn-bg: #451a03;
+      --warn-text: #fde68a;
+      --warn-border: #78350f;
+      --ok-bg: #052e16;
+      --ok-text: #86efac;
+      --err-bg: #450a0a;
+      --err-text: #fca5a5;
+      --hover: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .title-row { display: flex; align-items: center; gap: 10px; }
+    .title { font-size: 18px; font-weight: 600; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge.err { background: var(--err-bg); color: var(--err-text); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+    .seg button {
+      border: none; background: transparent; color: var(--muted);
+      padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 500;
+    }
+    .seg button.active { background: var(--proxy); color: #fff; }
+    .btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 500;
+    }
+    .btn:hover { background: var(--hover); }
+    .banner {
+      background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border);
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; display: none;
+    }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 820px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .card-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .card-val { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+    .card-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .c-proxy { color: var(--proxy); }
+    .c-direct { color: var(--direct); }
+    .ratio-bar {
+      height: 12px; border-radius: 999px; overflow: hidden; background: var(--border);
+      display: flex; margin: 10px 0 6px;
+    }
+    .ratio-proxy { background: var(--proxy); transition: width .3s ease; }
+    .ratio-direct { background: var(--direct); transition: width .3s ease; }
+    .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; }
+    .section-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .chart { display: flex; align-items: flex-end; gap: 4px; height: 140px; padding-top: 10px; }
+    .bar-col { flex: 1; min-width: 6px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+    .bar-stack { width: 100%; max-width: 24px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; }
+    .bar-p { background: var(--proxy); }
+    .bar-d { background: var(--direct); }
+    .bar-lbl { font-size: 10px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 11.5px; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+    .empty { color: var(--muted); text-align: center; padding: 20px 0; font-size: 12.5px; }
+    .footer { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="title-row">
+        <div class="title">本机流量监控</div>
+        <span id="statusBadge" class="badge warn"><span class="dot"></span><span id="statusText">检测中...</span></span>
+      </div>
+      <div class="controls">
+        <div class="seg" id="rangeSeg">
+          <button data-range="1h">近 1 小时</button>
+          <button data-range="today" class="active">今天</button>
+          <button data-range="24h">近 24 小时</button>
+          <button data-range="7d">近 7 天</button>
+          <button data-range="all">全部</button>
+        </div>
+        <button class="btn" id="refreshBtn">刷新</button>
+        <button class="btn" id="autoBtn">自动刷新: 开</button>
+      </div>
+    </div>
+
+    <div id="warnBanner" class="banner"></div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="card-label">走代理流量</div>
+        <div class="card-val c-proxy" id="proxyTotal">--</div>
+        <div class="card-sub" id="proxyDetail">上行 -- / 下行 --</div>
+      </div>
+      <div class="card">
+        <div class="card-label">未走代理（直连）</div>
+        <div class="card-val c-direct" id="directTotal">--</div>
+        <div class="card-sub" id="directDetail">含局域网与直连规则</div>
+      </div>
+      <div class="card">
+        <div class="card-label">代理占比</div>
+        <div class="card-val" id="proxyRatio">--%</div>
+        <div class="card-sub" id="totalAll">总流量 --</div>
+      </div>
+      <div class="card">
+        <div class="card-label">当前活跃连接</div>
+        <div class="card-val" id="activeConn">--</div>
+        <div class="card-sub" id="sampleInfo">采样中...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>代理 vs 直连占比</span>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--proxy)"></i>代理</span>
+          <span><i class="swatch" style="background:var(--direct)"></i>直连</span>
+        </div>
+      </div>
+      <div class="ratio-bar">
+        <div id="ratioProxyBar" class="ratio-proxy" style="width:0%"></div>
+        <div id="ratioDirectBar" class="ratio-direct" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>分时段流量趋势</span>
+        <span style="font-size:11.5px;color:var(--muted)" id="trendHint"></span>
+      </div>
+      <div id="trendChart" class="chart"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="section-title"><span>Top 走代理进程</span></div>
+        <table>
+          <thead><tr><th>进程</th><th class="num">上行</th><th class="num">下行</th><th class="num">合计</th></tr></thead>
+          <tbody id="procBody"><tr><td colspan="4" class="empty">暂无数据</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="section-title"><span>Top 走代理域名 / 目标</span></div>
+        <table>
+          <thead><tr><th>目标主机</th><th class="num">合计</th></tr></thead>
+          <tbody id="hostBody"><tr><td colspan="2" class="empty">暂无数据</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span id="lastUpdated">最后更新: --</span>
+      <span>数据源: 本机采集器 (127.0.0.1:9199) · FlClash Mihomo + en0</span>
+    </div>
+  </div>
+
+  <script>
+    let currentRange = "today";
+    let autoRefresh = true;
+    let timer = null;
+
+    function fmtBytes(b) {
+      if (!b || b < 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let i = 0, v = Number(b);
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return (v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(2)) + " " + units[i];
+    }
+
+    async function fetchSnapshot() {
+      if (window.rcodex && window.rcodex.storage && typeof window.rcodex.storage.get === "function") {
+        const data = await window.rcodex.storage.get("snapshot");
+        if (!data) throw new Error("暂无采样快照，请等待 5 秒后刷新");
+        return data;
+      }
+      throw new Error("未检测到 rCodex 插件运行环境");
+    }
+
+    function setBadge(type, text) {
+      const el = document.getElementById("statusBadge");
+      el.className = "badge " + type;
+      document.getElementById("statusText").textContent = text;
+    }
+
+    function renderTrend(series) {
+      const el = document.getElementById("trendChart");
+      if (!series || !series.length) {
+        el.innerHTML = '<div class="empty" style="width:100%">暂无分时段数据（采样每 5 秒写入一次）</div>';
+        return;
+      }
+      const maxVal = Math.max(1, ...series.map(s => (s.proxyBytes || 0) + (s.directBytes || 0)));
+      el.innerHTML = series.map(s => {
+        const p = s.proxyBytes || 0;
+        const d = s.directBytes || 0;
+        const total = p + d;
+        const hTotal = Math.max(2, Math.round((total / maxVal) * 112));
+        const hProxy = total > 0 ? Math.round((p / total) * hTotal) : 0;
+        const hDirect = Math.max(0, hTotal - hProxy);
+        const lbl = (s.hour || "").slice(-5);
+        const tip = `${s.hour}\n代理: ${fmtBytes(p)}\n直连: ${fmtBytes(d)}`;
+        return `<div class="bar-col" title="${tip}">
+          <div class="bar-stack" style="height:${hTotal}px">
+            <div class="bar-p" style="height:${hProxy}px"></div>
+            <div class="bar-d" style="height:${hDirect}px"></div>
+          </div>
+          <div class="bar-lbl">${lbl}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    async function load() {
+      const banner = document.getElementById("warnBanner");
+      try {
+        const snap = await fetchSnapshot();
+        const stats = (snap.ranges && snap.ranges[currentRange]) || {};
+        const st = snap.status || stats.status || {};
+
+        if (st.mihomo_connected) {
+          setBadge("ok", "FlClash 已连接");
+          banner.style.display = "none";
+        } else {
+          setBadge("warn", "等待 FlClash 重载");
+          banner.style.display = "block";
+          banner.textContent = "已写入 FlClash 本地控制器配置 (127.0.0.1:9090)，请重启或重载一次 FlClash 配置，之后即可实时区分代理与直连流量。当前仅统计物理网卡总流量。";
+        }
+
+        const s = stats.summary || {};
+        const proxyBytes = s.proxyTotalBytes || 0;
+        const directBytes = s.nonProxyTotalBytes || 0;
+        const totalBytes = s.grandTotalBytes || (proxyBytes + directBytes);
+        const ratio = s.proxyRatioPct != null ? Number(s.proxyRatioPct).toFixed(1) : (totalBytes > 0 ? ((proxyBytes / totalBytes) * 100).toFixed(1) : "0.0");
+
+        document.getElementById("proxyTotal").textContent = fmtBytes(proxyBytes);
+        document.getElementById("proxyDetail").textContent = `上行 ${fmtBytes(s.proxyUpBytes || 0)} / 下行 ${fmtBytes(s.proxyDownBytes || 0)}`;
+        document.getElementById("directTotal").textContent = fmtBytes(directBytes);
+        document.getElementById("directDetail").textContent = `网卡 en0 总计 ${fmtBytes(s.en0TotalBytes || 0)}`;
+        document.getElementById("proxyRatio").textContent = ratio + "%";
+        document.getElementById("totalAll").textContent = "总流量 " + fmtBytes(totalBytes);
+        document.getElementById("activeConn").textContent = st.active_connections != null ? String(st.active_connections) : "--";
+        document.getElementById("sampleInfo").textContent = st.last_poll ? "采样正常" : "等待首次采样...";
+
+        document.getElementById("ratioProxyBar").style.width = ratio + "%";
+        document.getElementById("ratioDirectBar").style.width = (totalBytes > 0 ? (100 - Number(ratio)).toFixed(1) : "0") + "%";
+
+        renderTrend(stats.series || []);
+
+        const procs = stats.topProcesses || [];
+        document.getElementById("procBody").innerHTML = procs.length
+          ? procs.map(p => `<tr><td class="mono">${esc(p.process || "unknown")}</td><td class="num">${fmtBytes(p.upBytes)}</td><td class="num">${fmtBytes(p.downBytes)}</td><td class="num"><b>${fmtBytes(p.totalBytes)}</b></td></tr>`).join("")
+          : '<tr><td colspan="4" class="empty">暂无走代理进程记录</td></tr>';
+
+        const hosts = stats.topHosts || [];
+        document.getElementById("hostBody").innerHTML = hosts.length
+          ? hosts.map(h => `<tr><td class="mono">${esc(h.host || "unknown")}</td><td class="num"><b>${fmtBytes(h.totalBytes)}</b></td></tr>`).join("")
+          : '<tr><td colspan="2" class="empty">暂无走代理域名记录</td></tr>';
+
+        document.getElementById("lastUpdated").textContent = "最后更新: " + new Date().toLocaleTimeString();
+      } catch (err) {
+        setBadge("err", "采集器未连接");
+        banner.style.display = "block";
+        banner.textContent = "无法连接本机流量采集服务 (http://127.0.0.1:9199)：" + (err && err.message ? err.message : String(err));
+      }
+    }
+
+    document.getElementById("rangeSeg").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-range]");
+      if (!btn) return;
+      currentRange = btn.dataset.range;
+      document.querySelectorAll("#rangeSeg button").forEach(b => b.classList.toggle("active", b === btn));
+      load();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", load);
+    document.getElementById("autoBtn").addEventListener("click", (e) => {
+      autoRefresh = !autoRefresh;
+      e.target.textContent = "自动刷新: " + (autoRefresh ? "开" : "关");
+      if (autoRefresh) startTimer(); else clearInterval(timer);
+    });
+
+    function startTimer() {
+      clearInterval(timer);
+      timer = setInterval(() => { if (autoRefresh) load(); }, 5000);
+    }
+
+    (async () => {
+      try {
+        if (window.rcodex && window.rcodex.ui) {
+          const ctx = await window.rcodex.ui.getContext();
+          if (ctx && ctx.theme) document.documentElement.setAttribute("data-theme", ctx.theme);
+          if (window.rcodex.events) {
+            window.rcodex.events.on("theme.changed", (p) => {
+              if (p && p.theme) document.documentElement.setAttribute("data-theme", p.theme);
+            });
+          }
+        }
+      } catch {}
+      load();
+      startTimer();
+    })();
+  </script>
+</body>
+</html>
