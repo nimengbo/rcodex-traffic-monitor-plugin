@@ -228,7 +228,7 @@ def write_snapshot():
         "generatedAt": int(time.time()),
         "status": dict(STATE),
         "ranges": {
-            rk: query_stats(rk) for rk in ("1h", "today", "24h", "7d", "all")
+            rk: query_stats(rk) for rk in ("1h", "today", "yesterday", "24h", "7d", "all")
         },
     }
     tmp = SNAPSHOT_PATH + ".tmp"
@@ -239,6 +239,7 @@ def write_snapshot():
 
 def query_stats(range_key: str, since_param: str = ""):
     now_ts = int(time.time())
+    until_ts = now_ts + 3600
     if since_param:
         try:
             dt = datetime.fromisoformat(since_param.replace("Z", "+00:00"))
@@ -251,12 +252,19 @@ def query_stats(range_key: str, since_param: str = ""):
         tz_cn = timezone(timedelta(hours=8))
         now_cn = datetime.fromtimestamp(now_ts, tz_cn)
         since_ts = int(now_cn.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    elif range_key == "yesterday":
+        tz_cn = timezone(timedelta(hours=8))
+        now_cn = datetime.fromtimestamp(now_ts, tz_cn)
+        today_start = int(now_cn.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        since_ts = today_start - 86400
+        until_ts = today_start
     else:
         deltas = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "all": 0}
         delta = deltas.get(range_key, 86400)
         since_ts = 0 if delta == 0 else now_ts - delta
 
     since_hour = (since_ts // 3600) * 3600
+    until_hour = until_ts
 
     with DB_LOCK:
         row = DB.execute(
@@ -269,9 +277,9 @@ def query_stats(range_key: str, since_param: str = ""):
                 COALESCE(SUM(en0_in), 0),
                 COALESCE(SUM(en0_out), 0)
             FROM minute_stats
-            WHERE minute_ts >= ?
+            WHERE minute_ts >= ? AND minute_ts < ?
             """,
-            (since_ts,),
+            (since_ts, until_ts),
         ).fetchone()
 
         hourly_rows = DB.execute(
@@ -282,36 +290,36 @@ def query_stats(range_key: str, since_param: str = ""):
                 SUM(direct_up + direct_down) AS direct_total,
                 SUM(en0_in + en0_out) AS en0_total
             FROM minute_stats
-            WHERE minute_ts >= ?
+            WHERE minute_ts >= ? AND minute_ts < ?
             GROUP BY h
             ORDER BY h ASC
             LIMIT 168
             """,
-            (since_ts,),
+            (since_ts, until_ts),
         ).fetchall()
 
         top_procs = DB.execute(
             """
             SELECT process, SUM(up_bytes) AS up_b, SUM(down_bytes) AS down_b, SUM(up_bytes + down_bytes) AS tot
             FROM entity_stats
-            WHERE hour_ts >= ? AND route = 'proxy'
+            WHERE hour_ts >= ? AND hour_ts < ? AND route = 'proxy'
             GROUP BY process
             ORDER BY tot DESC
             LIMIT 12
             """,
-            (since_hour,),
+            (since_hour, until_hour),
         ).fetchall()
 
         top_hosts = DB.execute(
             """
             SELECT host, process, SUM(up_bytes + down_bytes) AS tot
             FROM entity_stats
-            WHERE hour_ts >= ? AND route = 'proxy'
+            WHERE hour_ts >= ? AND hour_ts < ? AND route = 'proxy'
             GROUP BY host, process
             ORDER BY tot DESC
             LIMIT 15
             """,
-            (since_hour,),
+            (since_hour, until_hour),
         ).fetchall()
 
     p_up, p_down, d_up, d_down, e_in, e_out = row

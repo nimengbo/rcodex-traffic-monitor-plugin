@@ -3,7 +3,7 @@
   "pluginApi": 1,
   "id": "abner.traffic-monitor",
   "name": "流量监控",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "监控本机代理（FlClash）与直连流量占比、时间趋势、Top 进程与域名",
   "author": "Abner",
   "engines": {
